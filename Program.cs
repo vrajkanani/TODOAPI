@@ -6,15 +6,14 @@ using TODOAPI.Data;
 using TODOAPI.Services;
 using System.Reflection;
 using System.Text;
-//using Microsoft.OpenApi.Models;
-
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
-builder.Services.AddControllers().AddFluentValidation(fv => fv.RegisterValidatorsFromAssembly(Assembly.GetExecutingAssembly()));
+builder.Services.AddControllers()
+    .AddFluentValidation(fv => fv.RegisterValidatorsFromAssembly(Assembly.GetExecutingAssembly()));
 
-
+// Swagger configuration with JWT authentication support
 builder.Services.AddSwaggerGen(options =>
 {
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -24,7 +23,7 @@ builder.Services.AddSwaggerGen(options =>
         Scheme = "Bearer",
         BearerFormat = "JWT",
         In = ParameterLocation.Header,
-        Description = "Enter 'Bearer' [space] and then your valid token in the text input below. Example: \"Bearer your_jwt_token\""
+        Description = "Enter 'Bearer' [space] and then your valid token below. Example: \"Bearer your_jwt_token\""
     });
 
     options.AddSecurityRequirement(new OpenApiSecurityRequirement
@@ -43,10 +42,9 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
-
-// Configure JWT authentication
+// Configure JWT authentication (values loaded from appsettings.json / User Secrets / Environment Variables)
 var jwtSettings = builder.Configuration.GetSection("Jwt");
-var key = Encoding.UTF8.GetBytes(jwtSettings["Key"]);
+var key = Encoding.UTF8.GetBytes(jwtSettings["Key"]); // SECRET VALUE is in User Secrets / Environment Variables
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -54,16 +52,16 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
-            ValidIssuer = jwtSettings["Issuer"],
+            ValidIssuer = jwtSettings["Issuer"],   // Loaded from secrets
             ValidateAudience = true,
-            ValidAudience = jwtSettings["Audience"],
+            ValidAudience = jwtSettings["Audience"], // Loaded from secrets
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(key)
         };
     });
 
-// Define Authorization Policies
+// Authorization policies
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("AuthenticatedUser", policy => policy.RequireAuthenticatedUser());
@@ -72,26 +70,24 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AdminOrUser", policy => policy.RequireRole("Admin", "User"));
 });
 
-
-
-// Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
+// Register application services & repositories
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddScoped<ToDoListRepository>();
 builder.Services.AddScoped<CompletedTaskRepository>();
 builder.Services.AddScoped<UserRepository>();
 builder.Services.AddScoped<SubTaskRepository>();
 builder.Services.AddScoped<CompleteSubTaskRepository>();
-builder.Services.AddScoped<JwtTokenService>(); // Register JWT Token Service
-builder.Services.AddSwaggerGen();
+builder.Services.AddScoped<JwtTokenService>();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+// Development-specific configuration
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+
 app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
